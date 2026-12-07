@@ -816,6 +816,35 @@ static int encode_lz(const uint8_t *in, size_t n, Bytes *io) {
     return rc;
 }
 
+/* Spine pack used by Strand. Same bitstream as mode 0. No external codec. */
+int tnssrc_spine_pack(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
+    Bytes io = {0};
+    if (!out || !on) return -1;
+    if (encode_lz(in, n, &io)) {
+        free(io.p);
+        return -1;
+    }
+    if (!io.p) {
+        io.p = malloc(1);
+        if (!io.p) return -1;
+    }
+    *out = io.p;
+    *on = io.n;
+    return 0;
+}
+
+int tnssrc_spine_unpack(const uint8_t *in, size_t n, uint8_t *dst, size_t orig) {
+    if (!dst || (!in && n)) return -1;
+    Bytes io = {.p = (uint8_t *)(uintptr_t)in, .n = n, .cap = n, .i = 0};
+    TN t;
+    if (tn_init(&t, &io, dst, dst, orig, 0)) return -1;
+    t.code = 0;
+    for (int k = 0; k < 8; k++) t.code = (t.code << 8) | b_get(&io);
+    int rc = code_file(&t);
+    tn_free(&t);
+    return rc;
+}
+
 /* Own LZMA gene. 64 MiB dict. Mode 7. */
 static int encode_lzm2_gene(const uint8_t *in, size_t n, Bytes *io) {
     uint8_t *blob = NULL;
@@ -1100,8 +1129,25 @@ static int is_textish(const uint8_t *in, size_t n) {
     return print * 5 >= s * 3;
 }
 
+static int encode_strand_mode(const uint8_t *in, size_t n, Bytes *out) {
+    uint8_t *packed = NULL;
+    size_t pn = 0;
+    /* Symbols plus the TNSSRC spine. No zstd. */
+    if (strand_encode(in, n, 1, &packed, &pn) != 0) return -1;
+    uint8_t *copy = malloc(pn ? pn : 1);
+    if (!copy) {
+        strand_free(packed, pn);
+        return -1;
+    }
+    if (pn) memcpy(copy, packed, pn);
+    strand_free(packed, pn);
+    out->p = copy;
+    out->n = pn;
+    return 0;
+}
+
 int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
-    Bytes lz = {0}, bw = {0}, xz = {0}, col = {0}, tr = {0}, lm = {0};
+    Bytes lz = {0}, bw = {0}, xz = {0}, col = {0}, tr = {0}, lm = {0}, st = {0};
     int text = is_textish(in, n);
     /* Silesia 12 tuning: BWT on text and on binaries <32MiB (x-ray BWT wins). */
     int want_bwt = n >= 65536 && (text || n < 32u * 1024u * 1024u);
@@ -1135,7 +1181,12 @@ int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
         } else
             free(tc.p);
     }
-    int xz_ok = 0, lz_ok = 0, bwt_ok = 0, lm_ok = 0;
+    int xz_ok = 0, lz_ok = 0, bwt_ok = 0, lm_ok = 0, st_ok = 0;
+    st_ok = encode_strand_mode(in, n, &st) == 0;
+    if (!st_ok) {
+        free(st.p);
+        st.p = NULL;
+    }
     if (want_lzm2) {
         lm_ok = encode_lzm2_gene(in, n, &lm) == 0;
         if (!lm_ok) {
@@ -1163,7 +1214,7 @@ int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
     if (want_bwt)
         bwt_ok = encode_bwt(in, n, &bw) == 0;
     int tr_ok = tr.p && tr.n;
-    if (!lz_ok && !bwt_ok && !xz_ok && !col_ok && !tr_ok && !lm_ok) return -1;
+    if (!lz_ok && !bwt_ok && !xz_ok && !col_ok && !tr_ok && !lm_ok && !st_ok) return -1;
     size_t lz_n = lz_ok ? 1 + lz.n : (size_t)-1;
     size_t bw_n = bwt_ok ? (1 + bw.n) : (size_t)-1;
     size_t xz_n = xz_ok ? 1 + xz.n : (size_t)-1;
@@ -1206,6 +1257,12 @@ int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
         mode = 7;
         win = &lm;
     }
+    size_t st_n = st_ok ? 1 + st.n : (size_t)-1;
+    if (st_ok && st_n < best) {
+        best = st_n;
+        mode = 8;
+        win = &st;
+    }
     if (best == (size_t)-1 || best >= n) {
         free(lz.p);
         free(bw.p);
@@ -1213,6 +1270,7 @@ int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
         free(lm.p);
         free(col.p);
         free(tr.p);
+        free(st.p);
         return -1;
     }
     total = best;
@@ -1242,11 +1300,13 @@ int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
         free(lm.p);
         lm.p = NULL;
     }
+    if (win != &st) {
+        free(st.p);
+        st.p = NULL;
+    }
     uint8_t *blob = malloc(total ? total : 1);
     if (!blob) {
-        free(lz.p);
-        free(bw.p);
-        free(lm.p);
+        free(win->p);
         return -1;
     }
     blob[0] = mode;
@@ -1259,6 +1319,25 @@ int tnssrc_encode(const uint8_t *in, size_t n, uint8_t **out, size_t *on) {
 
 int tnssrc_decode(const uint8_t *in, size_t n, size_t orig, uint8_t **out, size_t *on) {
     if (!n) return -1;
+    if (in[0] == 8) {
+        uint8_t *packed = NULL;
+        size_t pn = 0;
+        if (n < 2 || strand_decode(in + 1, n - 1, &packed, &pn) != 0) return -1;
+        if (pn != orig) {
+            strand_free(packed, pn);
+            return -1;
+        }
+        uint8_t *y = malloc(orig ? orig : 1);
+        if (!y) {
+            strand_free(packed, pn);
+            return -1;
+        }
+        if (orig) memcpy(y, packed, orig);
+        strand_free(packed, pn);
+        *out = y;
+        *on = orig;
+        return 0;
+    }
     if (in[0] == 7) {
         uint8_t *y = calloc(orig ? orig : 1, 1);
         if (!y) return -1;
