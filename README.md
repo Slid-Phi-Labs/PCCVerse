@@ -1,7 +1,7 @@
 # PCCVerse
 
 The Breath of the Slid Phi machine: every Periodic-Table-of-compression
-codec, coder, and demo in one private verse. Move and store 10× for 1× —
+codec, coder, and demo in one public verse. Move and store 10× for 1× —
 or refuse the claim.
 
 | Codec | Path | What it is |
@@ -43,4 +43,4 @@ Mixed: each subdirectory keeps its own `LICENSE` and terms, which
 govern that subdirectory. Nothing here is relicensed by the merge —
 check the codec's own file before use.
 
-Private R&D — if you can read this, you're inside the lab.
+Public R&D — part of Slid Phi Labs' open work.
