@@ -6,7 +6,7 @@ labels: operator
 
 **Company / project**
 
-**What you want to use** (JS library, hosted HTTP API, MCP server, license keys)
+**What you want to use** (JS library, HTTP API, MCP server, license keys)
 
 **How you would integrate** (npm package, HTTP endpoints, MCP client, other)
 

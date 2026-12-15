@@ -65,7 +65,7 @@
     "site": "https://www.slidphilabs.com",
     "llms_txt": "https://www.slidphilabs.com/llms.txt",
     "agents_json": "https://www.slidphilabs.com/agents.json",
-    "one_liner": "First 1 GB of input free (once per IP, lifetime), then $0.25/GB of input. GET https://www.slidphilabs.com/api/agent. Try Gate retired.",
+    "one_liner": "GET https://www.slidphilabs.com/api/agent. Try Gate retired.",
     "agent_platform": {
       "cuni": "https://spl-cuni-studio.fly.dev/",
       "agent_rider": "https://agentrider.fly.dev/"
