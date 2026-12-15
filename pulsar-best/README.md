@@ -5,10 +5,10 @@
 
 **pulsar** is a free local lossless compressor from Slid Phi Labs — for anyone
 who wants an open, inspectable best-path compressor on their own machine: no
-hosted service, no license gate to run it. On the 12-file Silesia corpus it
+license gate to run it. On the 12-file Silesia corpus it
 packs to 55,745,438 bytes (decode+SHA verified 12/12), beating gzip -9 and
 losing to bzip2 -9 and xz -6 — an honest mid-field demo of the lab's compression
-work, not the hosted PCC product. GPL-3.0-or-later.
+work, not the PCC product. GPL-3.0-or-later.
 
 Own-only lossless compressor. **Core-Lite.** Public source for official benches.
 
@@ -19,7 +19,7 @@ Copyright (c) 2026 Corey Tasz / Slid Phi Labs.
 **Silesia (12 files, individually):** **55,745,438** bytes of 211,938,580 (0.2630).  
 DECODE_OK 12/12. Beats gzip-9 12/12. Loses to bzip2-9 (+1.24M) and xz-6 (+6.3M).
 
-Not a rank claim against paq8px, cmix, or zpaq. This is **not** the hosted **PCC** product. AWARE is a retired alias. The private encoder is not in this tree.
+Not a rank claim against paq8px, cmix, or zpaq. This is **not** the **PCC** product. AWARE is a retired alias. The private encoder is not in this tree.
 
 ## What this is
 
@@ -27,7 +27,7 @@ Compressor A (demonstrator). BW22 / OZL2 / PZ22 picker. No taught residual core.
 
 ## What this is not
 
-- Not the hosted PCC product
+- Not the PCC product
 - Not a retired AWARE SKU
 - Not the Drive-lock encoder (dickens 243,675 is a reference constant, not this output)
 - Not Autonoma / Blackjack production

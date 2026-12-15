@@ -1,7 +1,7 @@
 # Security Policy
 
 Zero Range Wave is a commercial, license-gated codec. A bug that lets
-someone use the compressor, the hosted API, or the MCP server without
+someone use the compressor, the API, or the MCP server without
 a valid license is a security issue, not a normal bug.
 
 ## Reporting a vulnerability

@@ -6,7 +6,7 @@ Thanks for helping on the open demonstrator.
 
 - **Lossless is sacred.** `decode(encode(x))` must be byte-for-byte identical
   to `x` on every input. A roundtrip break stops the line.
-- The public name is **pulsar**. The hosted **PCC** product, Combined GC,
+- The public name is **pulsar**. The **PCC** product, Combined GC,
   AWARE residuals, and any taught weights live nowhere in this tree —
   never bring them here, not even as comments.
 - **2.4.0+ is GPL-3.0-or-later** (2.3.1 and earlier snapshots remain MIT;
