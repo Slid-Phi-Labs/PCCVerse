@@ -9,14 +9,16 @@
 
 #define TH 4
 #define MATCH_MIN_LEN 8
-static uint64_t FIB[92];
+/* The JS codecs' FIB table, entry for entry (as the doubles JS holds). Entries 75-79 are not
+ * true Fibonacci numbers; the JS encoder and decoder both use them, so we do too. */
+static const uint64_t FIB[80]={1ull,2ull,3ull,5ull,8ull,13ull,21ull,34ull,55ull,89ull,144ull,233ull,377ull,610ull,987ull,1597ull,2584ull,4181ull,6765ull,10946ull,17711ull,28657ull,46368ull,75025ull,121393ull,196418ull,317811ull,514229ull,832040ull,1346269ull,2178309ull,3524578ull,5702887ull,9227465ull,14930352ull,24157817ull,39088169ull,63245986ull,102334155ull,165580141ull,267914296ull,433494437ull,701408733ull,1134903170ull,1836311903ull,2971215073ull,4807526976ull,7778742049ull,12586269025ull,20365011074ull,32951280099ull,53316291173ull,86267571272ull,139583862445ull,225851433717ull,365435296162ull,591286729879ull,956722026041ull,1548008755920ull,2504730781961ull,4052739537881ull,6557470319842ull,10610209857723ull,17167680177565ull,27777890035288ull,44945570212853ull,72723460248141ull,117669030460994ull,190392490709135ull,308061521170129ull,498454011879264ull,806515533049393ull,1304969544928657ull,2111485077978050ull,3416454622906707ull,5537939700884757ull,8954394323791464ull,14492334024676220ull,23446728348467684ull,37939062373143904ull};
 #define LUTN 65536
 static uint32_t FLUT_CODE[LUTN]; static uint8_t FLUT_LEN[LUTN];
 static int fib_ready = 0;
-static int zeck(uint64_t e, uint8_t *r){ uint64_t t=e+1; int n=0; for(int i=91;i>=0;i--) if(FIB[i]<=t){ n=i; break; }
-  memset(r,0,92); for(int i=n;i>=0;){ if(FIB[i]<=t){ r[i]=1; t-=FIB[i]; i-=2; } else i--; } return n; }
-static void fib_init(void){ if(fib_ready) return; FIB[0]=1; FIB[1]=2; for(int i=2;i<92;i++) FIB[i]=FIB[i-1]+FIB[i-2];
-  uint8_t r[92]; for(uint32_t e=0;e<LUTN;e++){ int n=zeck(e,r); uint32_t v=0; for(int i=0;i<=n;i++) v|=(uint32_t)r[i]<<i; v|=1u<<(n+1); FLUT_CODE[e]=v; FLUT_LEN[e]=(uint8_t)(n+2); }
+static int zeck(uint64_t e, uint8_t *r){ uint64_t t=e+1; int n=0; for(int i=79;i>=0;i--) if(FIB[i]<=t){ n=i; break; }
+  memset(r,0,80); for(int i=n;i>=0;){ if(FIB[i]<=t){ r[i]=1; t-=FIB[i]; i-=2; } else i--; } return n; }
+static void fib_init(void){ if(fib_ready) return;
+  uint8_t r[80]; for(uint32_t e=0;e<LUTN;e++){ int n=zeck(e,r); uint32_t v=0; for(int i=0;i<=n;i++) v|=(uint32_t)r[i]<<i; v|=1u<<(n+1); FLUT_CODE[e]=v; FLUT_LEN[e]=(uint8_t)(n+2); }
   fib_ready=1; }
 
 /* ---------- bit writer (LSB-first within bytes, same as packBits) ---------- */
@@ -33,10 +35,10 @@ static inline void bw_zeros(BW *w, uint64_t q){ while(q>=48){ bw_put(w,0,48); q-
 static void bw_flush(BW *w){ if(w->count_only) return; while(w->n>0){ if(w->len==w->cap) bw_grow(w); w->p[w->len++]=(uint8_t)w->acc; w->acc>>=8; w->n -= 8; } w->n=0; }
 static inline void bw_ones_zero(BW *w, int ones){ bw_put(w,(1ull<<ones)-1,ones+1); }
 /* Fibonacci code of e: Zeckendorf(e+1), LSB index first, then a terminating 1. */
-static int fib_len(uint64_t e){ if(e<LUTN) return FLUT_LEN[e]; uint64_t t=e+1; int n=0; for(int i=91;i>=0;i--) if(FIB[i]<=t){ n=i; break; } return n+2; }
+static int fib_len(uint64_t e){ if(e<LUTN) return FLUT_LEN[e]; uint64_t t=e+1; int n=0; for(int i=79;i>=0;i--) if(FIB[i]<=t){ n=i; break; } return n+2; }
 static void put_fib(BW *w, uint64_t e){
   if(e<LUTN){ bw_put(w,FLUT_CODE[e],FLUT_LEN[e]); return; }
-  uint8_t r[92]; int n=zeck(e,r);
+  uint8_t r[80]; int n=zeck(e,r);
   uint64_t v=0; for(int i=0;i<=n;i++) v|=(uint64_t)r[i]<<i;
   if(n+2<=57) bw_put(w, v | (1ull<<(n+1)), n+2); else { for(int i=0;i<=n;i++) bw_bit(w,r[i]); bw_bit(w,1); }
 }
@@ -195,7 +197,7 @@ static int read_fib_slow(const Bits *b, uint64_t *pos, uint64_t *val);
 static int read_fib(const Bits *b, uint64_t *pos, uint64_t *val){
   int v; uint64_t w=peek(b,*pos,&v); uint64_t pair=w&(w>>1);
   if(pair){ int t=__builtin_ctzll(pair); /* bits t and t+1 set: terminator at t+1 */
-    uint64_t body=w & ((2ull<<t)-1); uint64_t s=0; while(body){ int i=__builtin_ctzll(body); s+=FIB[i]; body&=body-1; }
+    uint64_t body=w & ((2ull<<t)-1); uint64_t s=0; while(body){ int i=__builtin_ctzll(body); if(i>=80) return 0; s+=FIB[i]; body&=body-1; }
     if(s==0 || s-1 > 9007199254740991ull) return 0;   /* JS: must be a safe integer */
     *val=s-1; *pos += (uint64_t)t+2; return 1; }
   if(v<57) return 0;               /* no terminator before the end of the stream */
@@ -206,7 +208,7 @@ static int read_fib_slow(const Bits *b, uint64_t *pos, uint64_t *val){
   for(uint64_t i=p;i<lim;i++){
     int x=bit(b,i);
     if(x && prev){ if(s==0 || s-1 > 9007199254740991ull) return 0; *val=s-1; *pos=i+1; return 1; }
-    if(x){ uint64_t idx=i-p; if(idx>=92) return 0; if(s > UINT64_MAX-FIB[idx]) return 0; s+=FIB[idx]; }
+    if(x){ uint64_t idx=i-p; if(idx>=80) return 0; if(s > UINT64_MAX-FIB[idx]) return 0; s+=FIB[idx]; }
     prev=x;
   }
   return 0;
