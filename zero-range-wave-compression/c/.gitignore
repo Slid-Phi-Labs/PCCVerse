@@ -1,3 +1,6 @@
 zrw
 bench
 fuzz_decode
+zrw-heal
+heal_bench
+heal_fuzz

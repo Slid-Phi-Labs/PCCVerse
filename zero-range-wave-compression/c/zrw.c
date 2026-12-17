@@ -184,6 +184,16 @@ static long encode_impl(const int64_t *x, size_t n, uint8_t **out, int fast){
   return L;
 }
 long zrw_encode(const int64_t *x, size_t n, uint8_t **out){ return encode_impl(x,n,out,0); }
+int zrw_encode_bits(const int64_t *x, size_t n, int k, uint8_t **bits, uint64_t *nbits){
+  fib_init(); *bits=NULL; *nbits=0;
+  if(!n) return 0;
+  if(k<0||k>3) return -1;
+  uint32_t *h=malloc((n>=4?n-3:1)*sizeof(uint32_t)); if(!h) return -1;
+  for(size_t j=0;j+3<n;j++) h[j]=hash4(x[j],x[j+1],x[j+2],x[j+3]);
+  Job J={x,n,k,h,0,{0},0}; run_job(&J); free(h);
+  if(J.rc<0){ free(J.w.p); return -1; }
+  *bits=J.w.p; *nbits=J.w.nbits; return 0;
+}
 long zrw_encode_fast(const int64_t *x, size_t n, uint8_t **out){ return encode_impl(x,n,out,1); }
 
 /* ---------- decoder ---------- */
@@ -230,18 +240,11 @@ static int read_int(const Bits *b, uint64_t *pos, uint64_t *val){
 typedef struct { int64_t *v; size_t n, cap; } Out;
 static int push(Out *o, int64_t x){ if(o->n==o->cap){ size_t nc=o->cap?o->cap*2:1024; int64_t *q=realloc(o->v,nc*sizeof *q); if(!q) return -1; o->v=q; o->cap=nc; } o->v[o->n++]=x; return 0; }
 #define MAX_OUT ((size_t)1<<32)
-long zrw_decode(const uint8_t *in, size_t len, int64_t **out){
+long zrw_decode_bits(const uint8_t *bits, uint64_t L, int k, int64_t **out){
   fib_init(); *out=NULL;
-  if(len<4) return -1;
-  int k=0; size_t off=4; uint32_t L;
-  if(len>=8 && in[0]==0x5A && in[1]==0x57 && in[2]==0x02){
-    uint32_t L2; memcpy(&L2,in+4,4);
-    if(in[3]<=3 && 8+((uint64_t)L2+7)/8==len){ k=in[3]; off=8; }
-  }
-  memcpy(&L, in+(off==8?4:0), 4);
-  if(off+((uint64_t)L+7)/8 > len) return -1;
-  Bits b={in+off,L}; Out o={0,0,0};
-  if(!L){ *out=NULL; return 0; }
+  if(k<0||k>3) return -1;
+  Bits b={bits,L}; Out o={0,0,0};
+  if(!L) return 0;
   uint64_t pos=0, v;
   if(!read_int(&b,&pos,&v)) return -1;
   if(push(&o,(int64_t)v)) goto fail;
@@ -275,4 +278,16 @@ long zrw_decode(const uint8_t *in, size_t len, int64_t **out){
   *out=o.v; return (long)o.n;
 fail:
   free(o.v); return -1;
+}
+long zrw_decode(const uint8_t *in, size_t len, int64_t **out){
+  *out=NULL;
+  if(len<4) return -1;
+  int k=0; size_t off=4; uint32_t L;
+  if(len>=8 && in[0]==0x5A && in[1]==0x57 && in[2]==0x02){
+    uint32_t L2; memcpy(&L2,in+4,4);
+    if(in[3]<=3 && 8+((uint64_t)L2+7)/8==len){ k=in[3]; off=8; }
+  }
+  memcpy(&L, in+(off==8?4:0), 4);
+  if(off+((uint64_t)L+7)/8 > len) return -1;
+  return zrw_decode_bits(in+off,L,k,out);
 }
