@@ -44,7 +44,10 @@ static void put_fib(BW *w, uint64_t e){
 }
 static void put_rice(BW *w, uint64_t e, int k){ bw_zeros(w,e>>k); bw_put(w, 1ull | ((e & ((1ull<<k)-1))<<1), k+1); }
 static uint64_t zigzag(int64_t e){ return e>=0 ? (uint64_t)e*2 : (uint64_t)(-e)*2-1; }
-static int64_t unzigzag(uint64_t e){ return (e&1) ? -(int64_t)((e+1)>>1) : (int64_t)(e>>1); }
+static int64_t unzigzag(uint64_t e){ return (e&1) ? (int64_t)(0u-((e>>1)+1)) : (int64_t)(e>>1); }
+/* Wrapping arithmetic for the decoder: damaged streams can drive values past int64. */
+static inline int64_t W2(int64_t a,int64_t b){ return (int64_t)((uint64_t)a*2u-(uint64_t)b); }
+static inline int64_t WADD(int64_t a,int64_t b){ return (int64_t)((uint64_t)a+(uint64_t)b); }
 
 /* ---------- hash-chain index (mirrors JS Map<hash, last-4 positions>) ---------- */
 typedef struct { uint32_t key; uint8_t gen, cnt; uint32_t pos[4]; } Slot;
@@ -250,18 +253,18 @@ long zrw_decode(const uint8_t *in, size_t len, int64_t **out){
     pos += (uint64_t)ones+1;          /* the ones and the terminating 0 */
     switch(ones){
     case 0: if(push(&o,r)) goto fail; break;
-    case 1: ov=r; r+=1; if(push(&o,r)) goto fail; break;
-    case 2: ov=r; r-=1; if(push(&o,r)) goto fail; break;
-    case 3: { int64_t x=2*r-ov; ov=r; r=x; if(push(&o,r)) goto fail; } break;
+    case 1: ov=r; r=WADD(r,1); if(push(&o,r)) goto fail; break;
+    case 2: ov=r; r=WADD(r,-1); if(push(&o,r)) goto fail; break;
+    case 3: { int64_t x=W2(r,ov); ov=r; r=x; if(push(&o,r)) goto fail; } break;
     case 4: { uint64_t q=0; for(;;){ int v2; uint64_t w2=peek(&b,pos,&v2); if(!v2) goto fail; if(w2){ int z=__builtin_ctzll(w2); q+=(uint64_t)z; pos+=(uint64_t)z; break; } q+=(uint64_t)v2; pos+=(uint64_t)v2; } pos++;
               uint64_t rem=0; for(int i=0;i<k;i++){ if(pos>=b.n) goto fail; if(bit(&b,pos)) rem|=1ull<<i; pos++; }
-              int64_t pred = o.n>=2 ? 2*r-ov : r; int64_t x=pred+unzigzag((q<<k)|rem); if(push(&o,x)) goto fail; ov=r; r=x; } break;
+              int64_t pred = o.n>=2 ? W2(r,ov) : r; int64_t x=WADD(pred,unzigzag((q<<k)|rem)); if(push(&o,x)) goto fail; ov=r; r=x; } break;
     case 5: { uint64_t x; if(!read_int(&b,&pos,&x)) goto fail; if(push(&o,(int64_t)x)) goto fail; ov=r; r=(int64_t)x; } break;
     case 6: { if(pos+1>=b.n) goto fail; int t=(bit(&b,pos)<<1)|bit(&b,pos+1); pos+=2; uint64_t cnt;
               if(!read_fib(&b,&pos,&cnt)) goto fail;
               if(cnt > MAX_OUT-o.n) goto fail;
               for(uint64_t i=0;i<cnt;i++){
-                if(t==1){ ov=r; r+=1; } else if(t==2){ ov=r; r-=1; } else if(t==3){ int64_t x=2*r-ov; ov=r; r=x; }
+                if(t==1){ ov=r; r=WADD(r,1); } else if(t==2){ ov=r; r=WADD(r,-1); } else if(t==3){ int64_t x=W2(r,ov); ov=r; r=x; }
                 if(push(&o,r)) goto fail; } } break;
     case 7: { uint64_t d,l; if(!read_fib(&b,&pos,&d)||!read_fib(&b,&pos,&l)) goto fail;
               if(d<2 || l<MATCH_MIN_LEN || d>o.n || l > MAX_OUT-o.n) goto fail;
