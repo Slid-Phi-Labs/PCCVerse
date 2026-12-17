@@ -196,7 +196,7 @@ static int read_fib(const Bits *b, uint64_t *pos, uint64_t *val){
   int v; uint64_t w=peek(b,*pos,&v); uint64_t pair=w&(w>>1);
   if(pair){ int t=__builtin_ctzll(pair); /* bits t and t+1 set: terminator at t+1 */
     uint64_t body=w & ((2ull<<t)-1); uint64_t s=0; while(body){ int i=__builtin_ctzll(body); s+=FIB[i]; body&=body-1; }
-    if(s==0) return 0;
+    if(s==0 || s-1 > 9007199254740991ull) return 0;   /* JS: must be a safe integer */
     *val=s-1; *pos += (uint64_t)t+2; return 1; }
   if(v<57) return 0;               /* no terminator before the end of the stream */
   return read_fib_slow(b,pos,val);
@@ -205,7 +205,7 @@ static int read_fib_slow(const Bits *b, uint64_t *pos, uint64_t *val){
   uint64_t p=*pos, lim = p+80 < b->n ? p+80 : b->n; uint64_t s=0; int prev=0;
   for(uint64_t i=p;i<lim;i++){
     int x=bit(b,i);
-    if(x && prev){ if(s==0) return 0; *val=s-1; *pos=i+1; return 1; }
+    if(x && prev){ if(s==0 || s-1 > 9007199254740991ull) return 0; *val=s-1; *pos=i+1; return 1; }
     if(x){ uint64_t idx=i-p; if(idx>=92) return 0; if(s > UINT64_MAX-FIB[idx]) return 0; s+=FIB[idx]; }
     prev=x;
   }
